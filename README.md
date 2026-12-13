@@ -16,4 +16,4 @@ Reconstituée d'après les plans du permis d'urbanisme (indice B) et les coupes 
 
 Un seul fichier, `index.html`, sans étape de compilation.
 
-Données du quartier : UrbIS 3D, UrbIS vectoriel et courbes de niveau — Paradigm, Région de Bruxelles-Capitale, licence CC-0 (édition de décembre 2026).
+Données du quartier : UrbIS 3D, photo aérienne 2024, UrbIS vectoriel et courbes de niveau — Paradigm, Région de Bruxelles-Capitale, licence CC-0 (édition de décembre 2026).
