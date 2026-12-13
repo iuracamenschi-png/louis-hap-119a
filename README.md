@@ -8,8 +8,12 @@ Maquette 3D interactive de la transformation d'un atelier et d'un appartement en
 - Bouton « Techniques » : égouttage, eaux de pluie, ventilation, chauffage, eau, électricité, internet, détecteurs — par niveau, avec diamètres
 - Prises, interrupteurs, spots et luminaires repérés par pictogrammes
 - Bouton « Visite à pied » : marche à la première personne avec les flèches du clavier, maison meublée
+- Bouton « Quartier » : 1 724 bâtiments voisins en 3D, relief et rues dans un rayon de 350 m, carte de situation dans Bruxelles
+- Utilisable sur téléphone : menu compact, gestes tactiles, flèches à l'écran pour la visite
 - Interface en français et en russe
 
 Reconstituée d'après les plans du permis d'urbanisme (indice B) et les coupes de toiture. Document d'illustration : seuls les plans de l'architecte font foi.
 
 Un seul fichier, `index.html`, sans étape de compilation.
+
+Données du quartier : UrbIS 3D, UrbIS vectoriel et courbes de niveau — Paradigm, Région de Bruxelles-Capitale, licence CC-0 (édition de décembre 2026).
