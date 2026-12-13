@@ -19,3 +19,7 @@ Reconstituée d'après les plans du permis d'urbanisme (indice B) et les coupes 
 Un seul fichier, `index.html`, sans étape de compilation.
 
 Données du quartier : UrbIS 3D, photo aérienne 2024, UrbIS vectoriel et courbes de niveau — Paradigm, Région de Bruxelles-Capitale, licence CC-0 (édition de décembre 2026).
+
+## Plusieurs adresses
+
+La barre d'onglets en haut de la maquette liste les adresses du fichier `adresses.js` (une ligne par adresse : `id`, `nom`, `lieu`, `url`). Chaque adresse a sa propre page dans ce dossier. Ajouter `?seul` à la fin du lien masque les onglets, pour partager une seule adresse.
