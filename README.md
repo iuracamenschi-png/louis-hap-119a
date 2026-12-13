@@ -10,7 +10,7 @@ Maquette 3D interactive de la transformation d'un atelier et d'un appartement en
 - Bouton « Visite à pied » : marche à la première personne avec les flèches du clavier, maison meublée
 - Bouton « Quartier » : 1 724 bâtiments voisins en 3D, relief et rues dans un rayon de 350 m, carte de situation dans Bruxelles
 - Éditeur des réseaux : ajouter, déplacer, supprimer prises, spots, radiateurs ; tracer des conduits ; exporter et importer un fichier
-- Bouton « Rendu réaliste » : textures photo (brique, tuiles, parquet, pierre bleue), ciel réel, ombres de contact, choix des finitions (sols, murs, cuisine), mobilier en vrais modèles 3D (canapés, table, chaises, meuble TV, plantes, suspension), points de vue pièce par pièce et export « Photo HD »
+- Bouton « Rendu réaliste » : textures photo (brique, tuiles, parquet, pierre bleue), ciel réel, ombres de contact, choix des finitions (sols, murs, cuisine), mobilier en vrais modèles 3D (canapés, table, chaises, meuble TV, plantes, suspension), lits garnis, poignées et chambranles de portes, points de vue cadrés pièce par pièce et export « Photo HD »
 - Galerie : six rendus d'intérieur générés par IA à partir des vues de la maquette
 - Utilisable sur téléphone : menu compact, gestes tactiles, flèches à l'écran pour la visite
 - Interface en français et en russe
