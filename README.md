@@ -10,7 +10,7 @@ Maquette 3D interactive de la transformation d'un atelier et d'un appartement en
 - Bouton « Visite à pied » : marche à la première personne avec les flèches du clavier, maison meublée
 - Bouton « Quartier » : 1 724 bâtiments voisins en 3D, relief et rues dans un rayon de 350 m, carte de situation dans Bruxelles
 - Éditeur des réseaux : ajouter, déplacer, supprimer prises, spots, radiateurs ; tracer des conduits ; exporter et importer un fichier
-- Bouton « Rendu réaliste » : textures photo (brique, tuiles, parquet, pierre bleue), ciel réel, ombres de contact, choix des finitions (sols, murs, cuisine), points de vue pièce par pièce et export « Photo HD »
+- Bouton « Rendu réaliste » : textures photo (brique, tuiles, parquet, pierre bleue), ciel réel, ombres de contact, choix des finitions (sols, murs, cuisine), mobilier en vrais modèles 3D (canapés, table, chaises, meuble TV, plantes, suspension), points de vue pièce par pièce et export « Photo HD »
 - Galerie : six rendus d'intérieur générés par IA à partir des vues de la maquette
 - Utilisable sur téléphone : menu compact, gestes tactiles, flèches à l'écran pour la visite
 - Interface en français et en russe
@@ -29,4 +29,4 @@ La barre d'onglets en haut de la maquette liste les adresses du fichier `adresse
 
 Page `grand-bigard-611.html` : relevé 3D de l'état existant (entrepôt au rez, deux appartements, caves). Murs tracés d'après les plans du relevé Giraffe360 du 20/10/2026 et recalés sur le nuage de points ; hauteurs mesurées dans le nuage. Le nuage allégé est dans `media/gb611-n*.js`, chargé à la demande. Toiture, façades extérieures, escaliers et techniques ne sont pas relevés.
 
-Textures et ciel du rendu réaliste : Poly Haven, licence CC0 (`media/tex/`). Ombres de contact : extraits de three.js r128, licence MIT (`media/lib/post.js`).
+Textures, ciel et mobilier du rendu réaliste : Poly Haven, licence CC0 (`media/tex/`, `media/mob/`). Ombres de contact : et chargeur de modèles : extraits de three.js r128, licence MIT (`media/lib/`).
