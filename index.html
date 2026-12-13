@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rue Louis Hap 119A — Maquette 3D</title>
+<meta name="claude:search" content="Maquette 3D interactive d'une maison unifamiliale sur trois niveaux avec patio vitré, reconstituée d'après un plan d'architecte au 1/50. On la fait tourner, on zoome, on coupe niveau par niveau ou on l'éclate, et on clique une pièce, une baie ou la toiture pour lire sa fiche : surfaces, hauteurs, matériaux. Interface en français et en russe. Fond sombre, accents dorés. Visite virtuelle, vue 3D de plans, dollhouse.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1210;--panel:rgba(13,21,18,.82);--line:rgba(217,178,74,.22);--gold:#d9b24a;--ink:#ece7dc;--mute:#9aa39d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+#stage:active{cursor:grabbing}
+#fallback{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:32px;text-align:center;color:var(--mute)}
+</style>
+<canvas id="stage" tabindex="0" aria-label="Maquette 3D de la maison, à faire tourner à la souris ou au doigt"></canvas>
+<div id="fallback">L'affichage 3D (WebGL) n'est pas disponible dans ce navigateur.</div>
+
+<style>
+.hud{position:fixed;left:20px;top:18px;max-width:min(430px,calc(100vw - 40px));pointer-events:none}
+.eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.hud h1{font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:clamp(24px,3.4vw,36px);line-height:1.05;margin:6px 0 6px}
+.hud p{margin:0;color:var(--mute);font-size:13px;line-height:1.45}
+</style>
+<header class="hud">
+  <div class="eyebrow">Permis accordé · Plans indice B · 1/50</div>
+  <h1>Rue Louis Hap 119A</h1>
+  <p>Etterbeek — atelier et appartement transformés en maison unifamiliale. Niveaux +0, +1, +2 et toiture.</p>
+</header>
+
+<style>
+.panel{position:fixed;right:20px;top:18px;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.panel h2{font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:20px;margin:0 0 2px}
+.panel .lvl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.panel ul{list-style:none;margin:12px 0 0;padding:0;font-size:13px}
+.panel li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid rgba(236,231,220,.08)}
+.panel li span:last-child{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.panel .note{margin:12px 0 0;font-size:11.5px;line-height:1.45;color:var(--mute)}
+#pTabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 0}#pTabs button{font-size:11.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}#pTabs button[aria-pressed="true"]{background:var(--gold);color:#17130a;border-color:var(--gold)}
+#pLegend{display:flex;flex-wrap:wrap;gap:4px 10px;margin:10px 0 0;font-size:11px;color:var(--mute)}#pLegend .lh{flex-basis:100%}#pLegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}#pTabs[hidden],#pLegend[hidden]{display:none}
+#pClose{float:right;font-size:11.5px;color:var(--mute);padding:2px 0 2px 10px}#pClose:hover{color:var(--ink)}
+.panel.sel{border-color:rgba(217,178,74,.6)}.panel.sel .note{display:none}
+.panel li span:last-child{white-space:normal;text-align:right}
+@media (max-width:760px){.panel{display:none}.panel.sel{display:block;left:12px;right:12px;top:auto;bottom:158px;width:auto;max-height:42vh;overflow:auto}}
+</style>
+<aside class="panel" aria-live="polite">
+  <button id="pClose" hidden aria-label="Fermer la fiche">Fermer ×</button>
+  <div class="lvl" id="pLvl"></div>
+  <h2 id="pTitle"></h2>
+  <div id="pTabs" hidden></div>
+  <div id="pLegend" hidden></div>
+  <ul id="pList"></ul>
+  <p class="note">Calée sur les plans du permis (SP.02.B, SP.03.B) et les coupes de toiture du 07/03/2026. Cliquez une pièce, un mur, une baie ou la toiture pour ses caractéristiques.</p>
+</aside>
+
+<style>
+.bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:calc(100vw - 24px)}
+.grp{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.grp button{padding:8px 14px;border-radius:999px;font-size:13px;font-weight:500;color:var(--mute);white-space:nowrap;transition:background .15s,color .15s}
+.grp button:hover{color:var(--ink)}
+.grp button[aria-pressed="true"]{background:var(--gold);color:#17130a}
+.grp button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.hint{position:fixed;left:20px;bottom:22px;font-size:11.5px;color:var(--mute);max-width:230px;line-height:1.5;pointer-events:none}
+@media (max-width:1180px){.hint{display:none}}
+@media (max-width:520px){.grp button{padding:8px 11px;font-size:12.5px}.bar{bottom:10px;gap:6px}}
+</style>
+<p class="hint">Cliquer une pièce ou un objet : sa fiche · Glisser : tourner · Molette ou pincer : zoomer · Clic droit ou deux doigts : déplacer</p>
+<nav class="bar" aria-label="Commandes de la maquette">
+  <div class="grp" role="group" aria-label="Niveau de coupe">
+    <button data-cut="3" aria-pressed="true">Ensemble</button>
+    <button data-cut="2" aria-pressed="false">Niveau +2</button>
+    <button data-cut="1" aria-pressed="false">Niveau +1</button>
+    <button data-cut="0" aria-pressed="false">Niveau +0</button>
+  </div>
+  <div class="grp" role="group" aria-label="Affichage">
+    <button id="bExp" aria-pressed="false">Vue éclatée</button>
+    <button id="bLab" aria-pressed="true">Étiquettes</button>
+    <button id="bPeb">Énergie</button>
+  </div>
+  <div class="grp" role="group" aria-label="Point de vue">
+    <button data-view="axo">Axono</button>
+    <button data-view="top">Dessus</button>
+    <button data-view="front">Avant</button>
+    <button data-view="back">Arrière</button>
+  </div>
+  <div class="grp" role="group" aria-label="Langue / Язык">
+    <button data-lang="fr" lang="fr" aria-pressed="true">Français</button>
+    <button data-lang="ru" lang="ru" aria-pressed="false">Русский</button>
+  </div>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const canvas=document.getElementById('stage');
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true}); }
+catch(e){ document.getElementById('fallback').style.display='flex'; return; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x0b1210,1);
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(34,1,0.1,300);
+scene.add(new THREE.HemisphereLight(0xfaf6ee,0x39443e,0.74));
+const sun=new THREE.DirectionalLight(0xfff0d8,0.80);
+sun.position.set(13,22,-3); sun.target.position.set(2.4,2,-8); scene.add(sun,sun.target);
+sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:70});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03;
+const fill=new THREE.DirectionalLight(0xcfe0ff,0.22); fill.position.set(-10,8,12); scene.add(fill);
+
+/* ---------- matières ---------- */
+const M=(c,o)=>{const m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.9,metalness:0},o||{}));m.color.convertSRGBToLinear();return m;};
+const mExt=M(0xd8d1c3), mWall=M(0xf0ebe1), mSlab=M(0xcbc5b8), mFloor0=M(0xbfb9ab,{roughness:.7}), mOak=M(0xc3a274,{roughness:.75}),
+ mFrame=M(0x262b29,{roughness:.6}), mDoor=M(0xe6dfd1), mTile=M(0xb1623f,{side:THREE.DoubleSide}), mCeil=M(0xf0ebe1,{side:THREE.DoubleSide}),
+ mGreen=M(0x70905c), mGravel=M(0xa9a59b), mDeck=M(0x9c7d57), mPlant=M(0x4d7748), mPave=M(0x8e8d87), mGround=new THREE.ShadowMaterial({opacity:.38}),
+ mCab=M(0x24382f,{roughness:.6}), mTop=M(0xe9e4da,{roughness:.5}), mWood=M(0xa57f55), mDark=M(0x3a403d), mSofa=M(0x2f4a3e), mLinen=M(0xf4f1ea),
+ mSan=M(0xffffff,{roughness:.35}), mBrick=M(0x9b4b3a), mRender=M(0xe6dcc6), mWhite=M(0xf6f3ec,{roughness:.6}), mBlack=M(0x1d1f1e,{roughness:.5}), mSoil=M(0x5f7a4c), mStair=M(0xc3a274,{roughness:.7}), mGold=M(0xd9b24a,{roughness:.5}), mRoofing=M(0x6f716d);
+const mGlass=new THREE.MeshStandardMaterial({color:0x9fc4cf,transparent:true,opacity:.28,roughness:.08,metalness:.1,depthWrite:false,side:THREE.DoubleSide});
+const mVelux=new THREE.MeshStandardMaterial({color:0x6f95a3,roughness:.1,metalness:.2,side:THREE.DoubleSide});
+mGlass.color.convertSRGBToLinear(); mVelux.color.convertSRGBToLinear();
+const mFrost=new THREE.MeshStandardMaterial({color:0xe9f0ee,transparent:true,opacity:.78,roughness:.6,side:THREE.DoubleSide}); mFrost.color.convertSRGBToLinear();
+
+/* ---------- groupes (unités : cm, x = largeur, y = profondeur depuis la façade, z = hauteur) ---------- */
+const root=new THREE.Group(); root.scale.setScalar(0.01); scene.add(root);
+const ctx=new THREE.Group(), g0=new THREE.Group(), g1=new THREE.Group(), g2=new THREE.Group(), gR=new THREE.Group();
+root.add(ctx,g0,g1,g2,gR);
+const Z1=286, Z2=556;
+
+let CUR=null; const T=k=>{CUR=k;};
+function shade(m,cast){ m.castShadow=cast!==false; m.receiveShadow=true; m.userData.k=CUR; return m; }
+function box(g,x0,y0,x1,y1,z0,z1,mat,cast){
+  const m=shade(new THREE.Mesh(new THREE.BoxGeometry(x1-x0,z1-z0,y1-y0),mat),cast);
+  m.position.set((x0+x1)/2,(z0+z1)/2,-(y0+y1)/2); g.add(m); return m;
+}
+function slab(g,pts,holes,z0,z1,mat,cast){
+  const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));
+  (holes||[]).forEach(h=>sh.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],p[1])))));
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:z1-z0,bevelEnabled:false});
+  geo.rotateX(-Math.PI/2); geo.translate(0,z0,0);
+  const m=shade(new THREE.Mesh(geo,mat),cast); g.add(m); return m;
+}
+const rect=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+function cyl(g,x,y,r,z0,z1,mat,seg){
+  const m=shade(new THREE.Mesh(new THREE.CylinderGeometry(r,r,z1-z0,seg||28),mat));
+  m.position.set(x,(z0+z1)/2,-y); g.add(m); return m;
+}
+/* mur de A vers B ; ops = ouvertures {s0,s1,z0,z1,glass,leaf,hinge} ; off = décalage vers la gauche du sens A→B */
+function wall(g,ax,ay,bx,by,t,z0,top,mat,ops,off){
+  ops=ops||[]; off=off||0;
+  const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,isF=typeof top==='function';
+  const topAt=s=>isF?top(ax+ux*s,ay+uy*s):top;
+  ops.forEach(o=>{ if(!isF) return;
+    if(o.peak){let bs=0,bz=-1e9;for(let i=0;i<=200;i++){const q=L*i/200,z=topAt(q);if(z>bz){bz=z;bs=q;}}const w=o.s1-o.s0;o.s0=bs-w/2;o.s1=bs+w/2;}
+    if(o.fit){o.z1=Math.min(o.z1,Math.min(topAt(o.s0),topAt(o.s1))-o.fit);} });
+  const sh=new THREE.Shape();
+  sh.moveTo(0,z0);
+  ops.filter(o=>o.z0<=z0+1).sort((a,b)=>a.s0-b.s0).forEach(o=>{sh.lineTo(o.s0,z0);sh.lineTo(o.s0,o.z1);sh.lineTo(o.s1,o.z1);sh.lineTo(o.s1,z0);});
+  sh.lineTo(L,z0);
+  const N=isF?Math.max(8,Math.ceil(L/10)):1;
+  for(let i=N;i>=0;i--) sh.lineTo(L*i/N,topAt(L*i/N));
+  ops.filter(o=>o.z0>z0+1).forEach(o=>{const h=new THREE.Path();h.moveTo(o.s0,o.z0);h.lineTo(o.s1,o.z0);h.lineTo(o.s1,o.z1);h.lineTo(o.s0,o.z1);h.closePath();sh.holes.push(h);});
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});
+  geo.translate(0,0,-t/2-off);
+  const holder=new THREE.Group(); holder.position.set(ax,0,-ay); holder.rotation.y=Math.atan2(dy,dx);
+  holder.add(shade(new THREE.Mesh(geo,mat)));
+  const lb=(x0,x1,za,zb,d,mat2,cast)=>{const m=shade(new THREE.Mesh(new THREE.BoxGeometry(x1-x0,zb-za,d),mat2),cast);m.position.set((x0+x1)/2,(za+zb)/2,-off);holder.add(m);return m;};
+  ops.forEach(o=>{
+    const w=o.s1-o.s0, n0=holder.children.length;
+    if(o.glass){
+      if(o.split){lb(o.s0,o.s1,o.z0,o.split,2,mFrost,false);lb(o.s0,o.s1,o.split,o.z1,2,mGlass,false);}
+      else lb(o.s0,o.s1,o.z0,o.z1,2,o.frost?mFrost:mGlass,false);
+      const f=4,d=Math.min(t+1,9),mFrame=mWhite;
+      if(o.split) lb(o.s0,o.s1,o.split-2,o.split+2,d,mFrame);
+      lb(o.s0,o.s0+f,o.z0,o.z1,d,mFrame); lb(o.s1-f,o.s1,o.z0,o.z1,d,mFrame);
+      lb(o.s0,o.s1,o.z1-f,o.z1,d,mFrame); lb(o.s0,o.s1,o.z0,o.z0+f,d,mFrame);
+      const n=Math.round(w/105); for(let i=1;i<n;i++){const s=o.s0+w*i/n; lb(s-2,s+2,o.z0,o.z1,d,mFrame);}
+    }
+    if(o.leaf){
+      const piv=new THREE.Group(),h0=o.hinge===1; piv.position.set(h0?o.s1:o.s0,0,-off);
+      piv.rotation.y=(h0?1:-1)*o.leaf*1.2;
+      const m=shade(new THREE.Mesh(new THREE.BoxGeometry(w-2,o.z1-o.z0-2,4),mDoor)); m.position.set((h0?-1:1)*(w-2)/2,(o.z0+o.z1)/2,0);
+      piv.add(m); holder.add(piv); m.userData.o={door:1,w:w,h:o.z1-o.z0};
+    }
+    if(o.glass) holder.children.slice(n0).forEach(c=>{ if(c.isMesh) c.userData.o={w:w,h:o.z1-o.z0,al:o.z0-z0,frost:!!o.frost,split:o.split?o.split-o.z0:0,host:CUR}; });
+  });
+  g.add(holder); return holder;
+}
+const cv=(ops,a)=> (ops||[]).map(o=>Object.assign({},o,{s0:o.a0-a,s1:o.a1-a}));
+const wx=(g,y,x0,x1,t,z0,top,mat,ops)=>wall(g,x0,y,x1,y,t,z0,top,mat,cv(ops,x0));   /* mur parallèle à la façade */
+const wy=(g,x,y0,y1,t,z0,top,mat,ops)=>wall(g,x,y0,x,y1,t,z0,top,mat,cv(ops,y0));   /* mur en profondeur */
+const door=(a0,a1,zb,leaf,hinge)=>({a0,a1,z0:zb,z1:zb+210,leaf:leaf||0,hinge:hinge||0});
+const win=(a0,a1,z0,z1)=>({a0,a1,z0,z1,glass:true});
+
+/* ---------- toiture : trois versants (gauche, droit, arrière oblique) ---------- */
+const PL={L:[0.66,0,705.6],R:[-0.66,0,1022.4],O:[0.66,-0.9027,1828.96]};
+const pz=(p,x,y)=>p[0]*x+p[1]*y+p[2];
+const roofZ=(x,y)=>Math.min(pz(PL.L,x,y),pz(PL.R,x,y),pz(PL.O,x,y));
+function clip(poly,f){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],fa=f(a[0],a[1]),fb=f(b[0],b[1]);if(fa>=0)out.push(a);if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}}return out;}
+function roofSurf(g,foots,dz,mat,cast){
+  const v=[];
+  foots.forEach(foot=>Object.keys(PL).forEach(k=>{
+    let p=foot; Object.keys(PL).forEach(j=>{ if(j!==k&&p.length>=3) p=clip(p,(x,y)=>pz(PL[j],x,y)-pz(PL[k],x,y)); });
+    for(let i=1;i+1<p.length;i++) [p[0],p[i],p[i+1]].forEach(q=>v.push(q[0],pz(PL[k],q[0],q[1])+dz,-q[1]));
+  }));
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); geo.computeVertexNormals();
+  g.add(shade(new THREE.Mesh(geo,mat),cast));
+}
+/* lignes de l'arrière : mur oblique (côté jardin) et pan coupé */
+const OB={m:351/480, n:[-0.590,0.807]}; const obY=x=>1225+OB.m*x;
+const P1=[325,obY(325)], PC=[480,1369], CN=[0.518,0.855];
+
+/* ================= CONTEXTE ================= */
+T(null); (function(){const d=new THREE.Mesh(new THREE.CircleGeometry(4200,72),mGround);d.rotation.x=-Math.PI/2;d.position.y=-24;d.receiveShadow=true;ctx.add(d);})();
+T('courEx'); box(ctx,-35,-449,172,0,-21,-18,mPave,false); box(ctx,172,-449,515,0,-21,-17,mSoil,false);      /* cour existante : dallage + zone plantée perméable */
+T('brise'); box(ctx,207,-314,500,-310,-18,234,mWood); box(ctx,205,-449,209,-310,-18,234,mWood);                     /* brise-vue bois H 252 */
+T('esc119'); box(ctx,300,-449,440,-380,-18,22,mPave);                                                               /* escalier existant du n° 119 */                      /* cour existante (usage partagé) */
+(function(){ /* flèche nord */
+  const a=new THREE.Shape(); a.moveTo(0,70);a.lineTo(26,-40);a.lineTo(0,-22);a.lineTo(-26,-40);a.closePath();
+  const geo=new THREE.ExtrudeGeometry(a,{depth:2,bevelEnabled:false}); geo.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(geo,mGold); m.position.set(-190,-22,330); m.rotation.y=Math.PI-0.284; ctx.add(m);
+})();
+
+/* ================= NIVEAU +0 ================= */
+T('floor0'); slab(g0,[[-35,0],[515,0],[515,1639],[-35,1237]],null,-20,0,mFloor0,false);
+T('mitoyen'); wall(g0,-17.5,0,-17.5,1225,35,0,260,mExt);                         /* mitoyen gauche */
+wall(g0,497.5,0,497.5,604,35,0,260,mExt);                          /* mitoyen droit, avant */
+wall(g0,497.5,1020,497.5,1576,35,0,260,mExt);                      /* mitoyen droit, arrière */
+T('mitBas'); wall(g0,509.5,604,509.5,1020,15,0,200,mExt);                       /* mitoyen rabaissé à 2 m le long de la cour */
+T('mitoyen'); slab(g0,[[-35,1225],[-35,1237],[515,1639],[515,1576],[480,1576],[0,1225]],null,0,260,mExt);          /* mur arrière oblique */
+T('facade'); wx(g0,10,0,480,20,0,260,mBrick,[{a0:14,a1:100,z0:0,z1:243,glass:true},{a0:106,a1:138,z0:0,z1:243,glass:true},{a0:165,a1:470,z0:0,z1:243,glass:true}]);   /* façade vitrée sur cour */
+/* sas d'entrée */
+T('sasV'); box(g0,158,20,162,159,0,243,mGlass,false); box(g0,0,157,65,161,0,243,mGlass,false);
+box(g0,156,155,164,163,0,243,mFrame); box(g0,156,18,164,24,0,243,mFrame);
+/* bloc WC / gaine / hall technique */
+T('cloison'); wx(g0,521,0,144,12,0,260,mWall);
+wy(g0,138,527,709,12,0,260,mWall,[door(640,700,0,1,0)]);
+wx(g0,623,0,132,12,0,260,mWall,[door(75,125,0,1,1)]);
+box(g0,0,629,60,709,0,260,mWall);
+wx(g0,715,0,144,12,0,260,mWall);
+T('sanit'); box(g0,18,556,56,606,0,42,mSan); box(g0,100,530,130,548,78,88,mSan);
+/* buanderie sous l'escalier */
+T('cloison'); wx(g0,894,0,147,12,0,214,mWall);
+wy(g0,141,900,968,12,0,214,mWall);
+wx(g0,974,0,147,12,0,260,mWall,[door(67,133,0,-1,0)]);
+T('mal'); box(g0,6,904,66,962,0,86,mSan); box(g0,70,904,128,962,0,86,mSan);
+T('chaud'); box(g0,2,1000,32,1050,90,190,mSan);                                /* chaudière */
+T('escalier'); box(g0,82,801,96,887,0,Z1,mWall);                                  /* noyau d'escalier */
+/* patio vitré */
+T('patioRez'); wall(g0,264.5,604,264.5,1020,9,0,260,mExt,[{s0:6,s1:410,z0:0,z1:239,glass:true}]);
+wx(g0,593.5,260,502,21,0,260,mExt,[win(275,496,0,239)]);
+wx(g0,1030.5,260,502,21,0,260,mExt,[win(275,496,0,239)]);
+T('courMob'); box(g0,269,604,502,1020,0,3,mDeck,false);
+box(g0,462,624,500,1000,3,42,mDark); box(g0,465,627,497,997,42,50,mPlant);
+box(g0,275,930,440,1012,3,30,mDark); box(g0,278,933,437,1009,30,38,mPlant);
+cyl(g0,360,970,5,30,190,mWood,10); (function(){const s=shade(new THREE.Mesh(new THREE.IcosahedronGeometry(62,1),mPlant));s.position.set(360,235,-970);g0.add(s);})();
+T('cuisineMob'); /* cuisine : plan de travail le long du mur oblique, colonnes, table ronde */
+(function(){
+  const nin=[0.590,-0.807], a=[45,obY(45)], b=[345,obY(345)], d=62;
+  const poly=[a,b,[b[0]+nin[0]*d,b[1]+nin[1]*d],[a[0]+nin[0]*d,a[1]+nin[1]*d]];
+  slab(g0,poly,null,0,88,mCab); slab(g0,poly,null,88,92,mTop);
+  const at=(x,k)=>[x+nin[0]*k,obY(x)+nin[1]*k];
+  slab(g0,[at(120,14),at(180,14),at(180,50),at(120,50)],null,92,93,mDark,false);     /* évier */
+  slab(g0,[at(235,12),at(300,12),at(300,52),at(235,52)],null,92,93.5,mFrame,false);  /* taque */
+})();
+box(g0,0,1062,62,1183,0,225,mCab); box(g0,421,1452,480,1515,0,210,mCab);
+T('table'); cyl(g0,328,1198,62,72,76,mWood,40); cyl(g0,328,1198,7,0,72,mDark,12);
+for(let i=0;i<8;i++){const a=i*Math.PI/4+0.39,x=328+Math.cos(a)*92,y=1198+Math.sin(a)*92; box(g0,x-20,y-20,x+20,y+20,0,46,mDark);}
+/* séjour */
+T('mob'); box(g0,240,414,450,482,0,42,mSofa); box(g0,240,470,450,482,42,78,mSofa);
+box(g0,240,205,450,285,0,42,mSofa); box(g0,240,205,450,217,42,78,mSofa);
+box(g0,262,318,340,372,0,32,mWood); cyl(g0,302,128,28,0,40,mSofa); cyl(g0,410,128,28,0,40,mSofa);
+
+/* ================= ESCALIERS (deux volées superposées, quart tournant balancé) ================= */
+function stair(g,zB,rise,xL){
+  const n1=3,nW=10,n2=3,N=n1+nW+n2,r=rise/(N+1),px=94,py=844,xE=160,yA=721,yB=801,yC=887,yD=968,w=(xE-px)/n1;
+  let i=0; const step=pts=>{slab(g,pts,null,zB+(i-0.7)*r,zB+(i+1)*r,mStair);i++;};
+  for(let k=0;k<n1;k++) step(rect(xE-(k+1)*w,yA,xE-k*w,yB));
+  const hit=a=>{const dx=-Math.sin(a),dy=-Math.cos(a);let t=1e9;if(dx<-1e-9)t=Math.min(t,(xL-px)/dx);if(dy<-1e-9)t=Math.min(t,(yA-py)/dy);if(dy>1e-9)t=Math.min(t,(yD-py)/dy);return [px+dx*t,py+dy*t];};
+  const c1=Math.atan2(px-xL,py-yA),c2=Math.PI-Math.atan2(px-xL,yD-py);
+  for(let k=0;k<nW;k++){const a0=Math.PI*k/nW,a1=Math.PI*(k+1)/nW,p=[[px,py],hit(a0)];if(a0<c1&&c1<a1)p.push([xL,yA]);if(a0<c2&&c2<a1)p.push([xL,yD]);p.push(hit(a1));step(p);}
+  for(let k=0;k<n2;k++) step(rect(px+k*w,yC,px+(k+1)*w,yD));
+}
+T('escalier'); stair(g0,0,Z1,0); stair(g1,Z1,Z2-Z1,0);
+
+/* ================= NIVEAU +1 ================= */
+const out1=[[-35,0],[515,0],[515,604],[289,604],[289,1020],[515,1020],[515,1639],[-35,1237]], hole1=[rect(0,721,160,968)];
+T('floor1'); slab(g1,out1,hole1,260,Z1,mSlab); slab(g1,out1,hole1,Z1,Z1+1,mOak,false);
+T('toitTri'); slab(g1,[[P1[0]+6,P1[1]+6],[PC[0],PC[1]+6],[480,1574]],null,Z1+1,Z1+7,mGreen,false);   /* toit plat sur l'angle de la cuisine */
+T('mitoyen'); slab(g1,[[307.3,1487.2],[515,1639],[515,1576],[480,1576],[325,1463]],null,Z1,Z1+32,mExt);
+wall(g1,497.5,1383,497.5,1576,35,Z1,Z1+32,mExt);
+wall(g1,-17.5,0,-17.5,546,35,Z1,Z2,mExt); wall(g1,-17.5,546,-17.5,1225,35,Z1,530,mExt);
+wall(g1,497.5,0,497.5,604,35,Z1,Z2,mExt); wall(g1,497.5,1020,497.5,1369,35,Z1,530,mExt);
+slab(g1,[[480,1369],[495.5,1394.6],[515,1383],[515,1369]],null,Z1,530,mExt);
+T('facade'); wx(g1,26.5,0,480,53,Z1,Z2,mBrick,[win(8,121,Z1+74,Z1+260),win(266,379,Z1+74,Z1+260)]);
+box(g1,8,-1.5,121,0.5,Z1+262,Z1+306,mBlack); box(g1,266,-1.5,379,0.5,Z1+262,Z1+306,mBlack);
+box(g1,0,-2,480,0,Z1-26,Z1+14,mRender);                 /* façade avant */
+T('mitoyen'); slab(g1,[[-35,1225],[-35,1237],[324,1499],[325,1463],[0,1225]],null,Z1,530,mExt);
+slab(g1,[[324,1499],[340.5,1488.7],[325,1463]],null,Z1,530,mExt);                                        /* arrière oblique */
+T('panCoupe'); wall(g1,325,1463,480,1369,30,Z1,530,mExt,[{s0:46,s1:134,z0:Z1+92,z1:Z1+240,glass:true,split:Z1+195}],15); /* pan coupé + fenêtre */
+T('murPatio'); wx(g1,1041,247,480,42,Z1,530,mRender,[win(325,440,Z1+92,Z1+234)]);                                  /* chambre 01 sur patio */
+wx(g1,575,259,480,58,Z1,Z2,mRender,[win(313,395,Z1+92,Z1+230)]);                                    /* SDD sur patio */
+wall(g1,274,604,274,1020,30,Z1,530,mRender,[{s0:8,s1:114,z0:Z1+186,z1:Z1+230,glass:true},{s0:284,s1:377,z0:Z1+186,z1:Z1+230,glass:true},{s0:381,s1:413,z0:Z1,z1:Z1+230,glass:true,frost:true}]);          /* hall vitré sur patio */
+/* avant : chambres 02 et 03, deux salles de douche attenantes */
+T('cloison'); wy(g1,238,53,457,12,Z1,Z2,mWall);
+wx(g1,451,0,62,12,Z1,Z2,mWall); wx(g1,451,142,247,12,Z1,Z2,mWall,[door(150,226,Z1,1,0)]); wx(g1,451,335,480,12,Z1,Z2,mWall);
+wy(g1,136,457,546,12,Z1,Z2,mWall); wy(g1,136,546,617,12,Z1,530,mWall);
+wy(g1,253,457,546,12,Z1,Z2,mWall,[door(470,540,Z1,1,0)]); wy(g1,253,546,604,12,Z1,530,mWall);
+wx(g1,623,0,142,12,Z1,530,mWall);
+T('douche'); box(g1,35,548,126,615,Z1+1,Z1+6,mSan); box(g1,33,546,36,617,Z1,Z1+200,mGlass,false); box(g1,10,480,46,526,Z1+78,Z1+90,mSan);
+box(g1,401,461,476,544,Z1+1,Z1+6,mSan); box(g1,399,459,402,546,Z1,Z1+200,mGlass,false); cyl(g1,367,476,17,Z1+78,Z1+90,mSan);
+T('mob'); box(g1,4,82,145,290,Z1,Z1+38,mWood); box(g1,6,84,143,288,Z1+38,Z1+52,mLinen); box(g1,4,340,65,440,Z1,Z1+220,mDoor);
+box(g1,338,211,478,412,Z1,Z1+38,mWood); box(g1,340,213,476,410,Z1+38,Z1+52,mLinen); box(g1,417,56,478,208,Z1,Z1+220,mDoor);
+box(g1,249,56,415,100,Z1+70,Z1+74,mWood);
+/* WC, noyau d'escalier, porte du hall de nuit */
+T('cloison'); wy(g1,158,617,721,12,Z1,530,mWall,[door(640,700,Z1,1,0)]);
+wx(g1,715,0,164,12,Z1,530,mWall);
+T('sanit'); box(g1,0,629,35,709,Z1,530,mWall); box(g1,48,650,88,696,Z1,Z1+42,mSan);
+T('escalier'); box(g1,82,801,160,887,260,530,mWall);
+T('cloison'); wx(g1,974,0,164,12,Z1,530,mWall);
+wx(g1,974,164,259,10,Z1,530,mWall,[door(172,252,Z1,-1,1)]);
+/* suite chambre 01 */
+wy(g1,144,980,1152,12,Z1,530,mWall);
+wx(g1,1146,0,150,12,Z1,530,mWall,[door(68,135,Z1,-1,0)]);
+T('douche'); box(g1,40,986,133,1056,Z1+1,Z1+6,mSan); box(g1,36,984,39,1058,Z1,Z1+200,mGlass,false); box(g1,5,1075,50,1130,Z1+78,Z1+90,mSan);
+T('mob'); box(g1,5,1160,65,1222,Z1,Z1+220,mDoor);
+box(g1,280,1135,480,1295,Z1,Z1+38,mWood); box(g1,282,1137,478,1293,Z1+38,Z1+52,mLinen);
+
+/* ================= NIVEAU +2 (combles) et toit plat avant ================= */
+const out2=[[-35,546],[259,546],[259,604],[289,604],[289,1020],[515,1020],[515,1383],[324,1499],[-35,1237]],
+      hole2=[[[31,721],[100,721],[100,888],[160,888],[160,968],[31,968]]];
+T('floor2'); slab(g2,out2,hole2,530,Z2,mSlab); slab(g2,out2,hole2,Z2,Z2+1,mOak,false);
+const rin=(x,y)=>roofZ(x,y)-43, rex=(x,y)=>roofZ(x,y)-2;
+T('mitoyen2'); wall(g2,-7.5,604,-7.5,1205,55,Z2,(x,y)=>rex(-35,y),mExt);                                            /* pied de versant gauche */
+T('pignon'); wx(g2,575,-35,259,58,Z2,(x,y)=>rex(x,575),mBrick);                                                  /* pignon sur toit plat */
+T('murPatio'); wall(g2,274,546,274,1020,30,Z2,(x,y)=>rex(290,y),mRender,[{s0:176,s1:333,z0:Z2+186,z1:Z2+230,glass:true},{s0:342,s1:468,z0:Z2+186,z1:Z2+230,glass:true}]); /* palier vitré sur patio */
+wx(g2,1041,247,515,42,Z2,(x,y)=>rex(x,1041),mRender);
+T('mitoyen2'); wall(g2,475,1062,475,1343,80,Z2,(x,y)=>rex(515,y),mExt);
+slab(g2,[[435,1343],[464.5,1343.3],[495.5,1394.6],[515,1383],[515,1343]],null,Z2,682,mExt);
+slab(g2,[[-35,1205],[-35,1237],[324,1499],[326.8,1426.8],[20,1202.5],[20,1205]],null,Z2,682,mExt);
+slab(g2,[[324,1499],[340.5,1488.7],[325,1463]],null,Z2,682,mExt);
+T('panCoupe'); wall(g2,325,1463,480,1369,60,Z2,(x,y)=>rex(x+CN[0]*28,y+CN[1]*28),mExt,[{s0:50,s1:112,z0:Z2+82,z1:Z2+244,glass:true,split:Z2+195,peak:true,fit:14}]);
+/* cloisons : local technique, salle de douche, placard, garde-corps de trémie */
+T('cloison'); wx(g2,716,31,130,10,Z2,rin,mWall);
+wall(g2,115.5,604,115.5,888,29,Z2,rin,mWall);
+wx(g2,882,101,259,12,Z2,rin,mWall,[door(173,251,Z2,-1,1)]);
+wx(g2,712,165,259,6,Z2,Z2+205,mGlass);
+wx(g2,974,31,150,12,Z2,rin,mWall);
+wy(g2,144,980,1050,12,Z2,rin,mWall);
+T('mob'); box(g2,46,982,137,1048,Z2,Z2+150,mDoor);
+T('douche'); box(g2,170,608,251,708,Z2+1,Z2+6,mSan); box(g2,132,725,185,860,Z2,Z2+85,mDoor); box(g2,132,725,187,860,Z2+85,Z2+89,mSan);
+T('vmc'); box(g2,45,612,110,700,Z2,Z2+120,mDark);                                                           /* groupe VMC */
+T('mob'); box(g2,270,1120,433,1260,Z2,Z2+38,mWood); box(g2,272,1122,431,1258,Z2+38,Z2+52,mLinen);
+const FR=617;
+/* toit plat végétalisé de l'avant + deux lanterneaux */
+const sky=[rect(62,324,152,444),rect(244,324,334,444)];
+T('toitPlat'); slab(g2,[[-35,0],[515,0],[515,604],[259,604],[259,546],[-35,546]],sky,Z2,FR,mSlab);
+slab(g2,[[-18,18],[498,18],[498,586],[262,586],[262,541],[-18,541]],sky.map(s=>rect(s[0][0]-9,s[0][1]-9,s[2][0]+9,s[2][1]+9)),FR,FR+6,mGreen,false);
+box(g2,-37,-6,517,16,FR-22,FR+26,mWhite); box(g2,-35,16,-19,546,FR,FR+26,mExt); box(g2,499,16,515,604,FR,FR+26,mExt); box(g2,268,588,499,604,FR,FR+26,mExt);
+T('skylux'); sky.forEach(s=>{const a=s[0],b=s[2];
+  box(g2,a[0]-8,a[1]-8,b[0]+8,a[1],FR,FR+20,mFrame); box(g2,a[0]-8,b[1],b[0]+8,b[1]+8,FR,FR+20,mFrame);
+  box(g2,a[0]-8,a[1],a[0],b[1],FR,FR+20,mFrame); box(g2,b[0],a[1],b[0]+8,b[1],FR,FR+20,mFrame);
+  box(g2,a[0],a[1],b[0],b[1],FR+15,FR+18,mGlass,false);});
+
+/* ================= TOITURE EN PENTE ================= */
+const footA=rect(-40,541,296,1020);
+let footB=rect(-40,1020,520,1700);
+footB=clip(footB,(x,y)=>pz(PL.O,x,y)-681);
+footB=clip(footB,(x,y)=>36-((x-P1[0])*CN[0]+(y-P1[1])*CN[1]));
+T('toiture'); roofSurf(gR,[footA,footB],0,mTile); roofSurf(gR,[footA,footB],-42,mCeil,false);
+(function(){ /* fenêtre de toit 98x134 sur le versant gauche */
+  const q=(x,y,d)=>[x,pz(PL.L,x,y)+d,-y], mk=(x0,y0,x1,y1,d,mat)=>{const v=[].concat(q(x0,y0,d),q(x1,y0,d),q(x1,y1,d),q(x0,y0,d),q(x1,y1,d),q(x0,y1,d));
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.computeVertexNormals();gR.add(new THREE.Mesh(geo,mat));};
+  mk(49,1084,151,1227,2.5,mFrame); mk(56,1091,144,1220,4,mVelux); gR.children.slice(-2).forEach(m=>{m.userData.k='velux';});
+})();
+
+
+/* ================= FICHES (pièces et objets cliquables) ================= */
+const OBJ={
+ courEx:{c:'Extérieur',t:'Cour existante',r:[['Surface','23,1 m²'],['Usage','partagé, principalement le logement'],['Sol','revêtement dur + plantations (perméable)'],['Niveau','−0,39 m (18 cm sous le rez)'],['Recul','4,49 m jusqu’à l’annexe du n° 119']]},
+ brise:{c:'Extérieur',t:'Brise-vue en bois',r:[['Hauteur','2,52 m'],['Rôle','sépare l’espace attribué au commerce']]},
+ esc119:{c:'Extérieur',t:'Escalier existant du n° 119',r:[['Marches','3, contre le bâtiment avant'],['Statut','existant, hors projet']]},
+ mitoyen:{c:'Structure',t:'Mur mitoyen',r:[['Nature','maçonnerie existante'],['Épaisseur relevée','20 + 15 cm'],['Hauteur sous plafond rez','2,60 m']]},
+ mitoyen2:{c:'Structure · combles',t:'Pied de versant',r:[['Hauteur intérieure','1,14 m'],['Isolation','Multipor 18 cm + enduit'],['Maçonnerie','existante, hydrofugée respirante'],['Extérieur','bardage bois peint blanc']]},
+ mitBas:{c:'Structure',t:'Mitoyen rabaissé',r:[['Hauteur','2,00 m depuis le sol fini de la cour'],['Couvre-mur','béton'],['Longueur','toute la profondeur de la cour (4,16 m)']]},
+ facade:{c:'Façade sur cour (N-O)',t:'Façade avant',r:[['Parement','brique rouge, rénovée'],['Isolation','par l’intérieur'],['Châssis','bois peint en blanc'],['Seuils','pierre bleue'],['Corniche','bois blanc existante, +6,02 m'],['U du mur (PEB)','0,21 W/m²K — Multipor 18 cm']]},
+ pignon:{c:'Façade',t:'Pignon sur toit plat',r:[['Parement','brique rouge'],['Baie existante','supprimée'],['Rive et descentes','métal gris clair']]},
+ murPatio:{c:'Façade du patio',t:'Mur sur la nouvelle cour',r:[['Finition','enduit beige'],['Isolation','par l’extérieur (ETICS, U ≈ 0,17)'],['Baies','réduites, allège 1,86 m'],['Distance à l’axe mitoyen','2,50 m'],['U du mur (PEB)','0,16 W/m²K — ETICS 18 cm, λ 0,032']]},
+ panCoupe:{c:'Façade arrière',t:'Pan coupé',r:[['Baies','translucide en partie basse, clair en imposte'],['Quincaillerie','type hôtel'],['Vue empêchée jusqu’à','1,95 m']]},
+ patioRez:{c:'Façade du patio',t:'Châssis du rez sur la cour',r:[['Châssis','bois peint en blanc'],['Hauteur','2,39 m, sans allège'],['Accès','depuis séjour, cuisine et hall']]},
+ sasV:{c:'Niveau +0',t:'Cloison vitrée du sas',r:[['Rôle','sas d’entrée derrière la porte n° 119A']]},
+ cloison:{c:'Intérieur',t:'Cloison',r:[['Type','nouvelle cloison légère'],['Épaisseur','12 cm environ']]},
+ escalier:{c:'Circulation',t:'Escalier tournant',r:[['Position','contre le mitoyen gauche'],['Dessert','−0,21 → +2,65 → +5,35 m'],['Anciens escaliers','supprimés (cave et étage)'],['Marches','tracé indicatif dans la maquette']]},
+ sanit:{c:'Équipement',t:'Sanitaire / gaine technique',r:[['Ventilation','extraction mécanique (VMC)'],['Eau de pluie','citerne prévue pour les WC']]},
+ douche:{c:'Équipement',t:'Douche et lavabo',r:[['Ventilation','extraction mécanique'],['Hauteur sous faux plafond','2,30 m (2,00 m au +2)']]},
+ mal:{c:'Équipement',t:'Machine à laver et séchoir',r:[['Local','buanderie sous l’escalier'],['Eau de pluie','citerne prévue pour la machine à laver']]},
+ chaud:{c:'Équipement',t:'Chaudière (CH.)',r:[['Position','niche entre buanderie et cuisine'],['Modèle (PEB)','Vaillant ecoTEC pro VCW 286/5-3 A'],['Type','gaz naturel, à condensation, 28 kW'],['Produit','chauffage central + eau chaude']]},
+ vmc:{c:'Équipement',t:'Groupe de ventilation (VMC)',r:[['Local','technique du niveau +2'],['Principe','pulsion et extraction mécaniques'],['Système (PEB)','D — double flux avec récupération de chaleur']]},
+ courMob:{c:'Niveau +0',t:'Nouvelle cour (patio)',r:[['Surface','10,0 m²'],['Sol','revêtement sur plots, perméable'],['Plantations','oui, pleine terre recherchée'],['Origine','volume central démoli']]},
+ cuisineMob:{c:'Mobilier indicatif',t:'Plan de travail et colonnes',r:[['Position','le long du mur arrière oblique'],['Statut','aménagement non figé par le permis']]},
+ table:{c:'Mobilier indicatif',t:'Table ronde',r:[['Places','8 sur le plan'],['Statut','aménagement non figé par le permis']]},
+ mob:{c:'Mobilier indicatif',t:'Mobilier',r:[['Statut','repris du plan à titre indicatif']]},
+ toitTri:{c:'Toiture',t:'Petite toiture plate arrière',r:[['Surface','environ 1,63 m²'],['Forme','triangulaire, au-dessus de la cuisine'],['Finition','isolée et végétalisée']]},
+ toitPlat:{c:'Toiture',t:'Toit plat végétalisé',r:[['Surface','26,0 m²'],['Complexe','semi-intensif, substrat 15 cm'],['Isolant','λ 0,022 — 18 cm'],['Structure','bois 175 mm, OSB 22 mm, pente 2 %'],['Niveau fini','+6,02 m (acrotère +6,22)'],['Usage','inaccessible, jamais terrasse']]},
+ skylux:{c:'Toiture',t:'Lanterneau Skylux',r:[['Dimensions','90 × 120 cm'],['Surface vitrée','1,05 m²'],['Éclaire','une chambre avant du +1'],['U (PEB)','1,70 W/m²K']]},
+ toiture:{c:'Toiture',t:'Toiture à versants',r:[['Couverture','tuiles terre cuite orange brun (récupération)'],['Isolation','sarking : Steico Safe 40 + Joist 240 + Flex'],['Faîte','+8,43 m (rehausse 21 cm)'],['Gouttières','zinc, +6,61 à +6,67 m'],['Finition intérieure','pare-vapeur + 2 plaques de plâtre'],['Dérogations RRU','art. 4 et 6 acceptées'],['U (PEB)','0,12 W/m²K sur 41,6 m²']]},
+ velux:{c:'Toiture',t:'Fenêtre de toit Velux',r:[['Dimensions','98 × 134 cm'],['Surface vitrée','1,13 m²'],['Hauteur de vue','1,95 m'],['Versant','gauche, chambre 04'],['U (PEB)','1,40 W/m²K']]}
+};
+const PEBS=[
+ {tab:'Synthèse',c:'Énergie · rapport PEB du 15/01/2025',t:'Performance énergétique',r:[['Nature des travaux','rénovation lourde (URL)'],['Consommation d’énergie primaire','148,11 kWh/m².an (maximum 150)'],['Marge sur l’exigence','1,3 %'],['Surface PEB','154,86 m²'],['Volume protégé','499,47 m³'],['Surface de déperdition','473,39 m²'],['Nœuds constructifs','option C, supplément forfaitaire'],['Attention','calcul antérieur aux baies réduites du permis : à mettre à jour']]},
+ {tab:'Parois',c:'Énergie · rapport PEB du 15/01/2025',t:'Parois et valeurs U',r:[['Toiture en pente','U 0,12 — 41,55 m²'],['Murs isolés par l’extérieur','U 0,16 — 30,09 m²'],['Sol sur terre-plein','U 0,17 — 67,86 m² (R 4,68)'],['Murs isolés par l’intérieur','U 0,21 — 237,12 m²'],['Toit plat isolé','27,65 m² — U non chiffré au rapport'],['Toit plat existant','2,66 m² — non isolé au rapport'],['Porte d’entrée','U 1,50 — 3,87 m²'],['Fenêtres','U 1,50 — environ 59 m² au rapport']]},
+ {tab:'Baies',c:'Énergie · rapport PEB du 15/01/2025',t:'Baies du calcul PEB',r:[['Séjour, façade avant','7,84 m²'],['Séjour, sur patio','5,02 m²'],['Cuisine','5,02 m²'],['Hall, côté patio (1)','10,78 m²'],['Hall, côté patio (2)','10,34 m²'],['Chambre 04, côté patio','10,12 m²'],['Chambres 02 et 03','2,10 m² chacune'],['Salle de douche 02','1,35 m²'],['Chambre 01','1,79 + 1,79 m²'],['Chambre 04, arrière','0,87 m²'],['Lanterneaux','2 × 1,08 m² — U 1,70'],['Velux','1,31 m² — U 1,40'],['Vitrages','Uw 1,50 · Ug 0,70 · g 0,50'],['Attention','31 m² côté patio remplacés par des bandeaux au permis']]},
+ {tab:'Systèmes',c:'Énergie · rapport PEB du 15/01/2025',t:'Installations techniques',r:[['Chaudière','Vaillant ecoTEC pro VCW 286/5-3 A'],['Type','gaz naturel, à condensation, 28 kW'],['Rendement de production','97,42 % et 93,16 %'],['Rendement du système','82,65 % et 84,55 %'],['Eau chaude sanitaire','même chaudière, rendement 87 %'],['Boucle de circulation','non'],['Ventilation','système D, sans régulation à la demande'],['Photovoltaïque','400 Wc'],['Solaire thermique','néant'],['Étanchéité à l’air','6,00 m³/h.m² à 50 Pa']]},
+ {tab:'Compositions',c:'Énergie · rapport PEB du 15/01/2025',t:'Composition des parois',r:[['Mur isolé par l’intérieur','brique 30 + Multipor 18 (λ 0,043) + enduit'],['Mur isolé par l’extérieur','ETICS 18 (λ 0,032) + brique 30 + enduit'],['Toiture en pente','sarking 2 × 9 (λ 0,022) + chevrons + plâtre'],['Toit plat','étanchéité + 2 × 9 (λ 0,022) + béton 20'],['Sol du rez','béton 15 + isolant 10 (λ 0,022) + chape 7 + carrelage'],['Écart','toiture et sol diffèrent des coupes d’exécution']]}
+];
+PEBS.forEach(p=>{p.peb=true;});
+const SLAB={0:{c:'Structure',t:'Sol du rez',r:[['Finition','2 cm sur chape 8 cm'],['Isolant','λ 0,026 — 12 cm, sur dalle existante'],['U (PEB)','0,17 W/m²K sur 67,9 m²'],['Niveau','−0,21 m']]},
+ 1:{c:'Structure',t:'Plancher du +1',r:[['Finition','plancher bois 25 mm'],['Structure','bois existante 175 mm'],['Acoustique','bande + laine 10 cm'],['Niveau','+2,65 m']]},
+ 2:{c:'Structure',t:'Plancher du +2',r:[['État','existant, remplacement à l’étude'],['Niveau','+5,35 m']]}};
+const R=(lvl,t,poly,r)=>({lvl,poly,info:{c:'Pièce · '+['Niveau +0','Niveau +1','Niveau +2'][lvl],t,r}});
+const ROOMS=[
+ R(0,'Sas',rect(0,20,160,159),[['Entrée','porte n° 119A, à gauche de la façade'],['Niveau','−0,21 m']]),
+ R(0,'WC',rect(0,527,132,617),[['Hauteur sous faux plafond','2,30 m'],['Ventilation','extraction mécanique']]),
+ R(0,'Hall technique',rect(60,629,132,709),[['Hauteur sous faux plafond','2,30 m'],['Contient','gaine technique']]),
+ R(0,'Buanderie',rect(0,900,135,968),[['Équipement','machine à laver, séchoir'],['Position','sous l’escalier']]),
+ R(0,'Hall',[[147,583],[269,583],[269,1041],[0,1041],[0,980],[147,980]],[['Hauteur sous faux plafond','2,60 m'],['Vitrage sur cour','7,8 m², toute hauteur'],['Relie','séjour, escalier, cuisine']]),
+ R(0,'Séjour',rect(0,20,480,583),[['Surface nette','23,0 m²'],['Surface vitrée','8,6 m²'],['Hauteur sous faux plafond','2,60 m'],['Baie sur cour','porte-fenêtre 2,43 m, 5,4 m²']]),
+ R(0,'Cuisine · salle à manger',[[0,1041],[480,1041],[480,1576],[0,1225]],[['Surface nette','18,9 m²'],['Surface vitrée','4,1 m²'],['Hauteur sous faux plafond','2,60 m'],['Sous le sol','citerne d’eau de pluie, ancienne cave']]),
+ R(1,'Chambre 03',rect(0,53,232,445),[['Surface nette','9,1 m²'],['Surface vitrée','2,5 m²'],['Hauteur sous faux plafond','2,70 m'],['Lumière','fenêtre avant + lanterneau 90 × 120']]),
+ R(1,'Chambre 02',rect(244,53,480,445),[['Surface nette','9,5 m²'],['Surface vitrée','2,5 m²'],['Hauteur sous faux plafond','2,70 m'],['Lumière','fenêtre avant + lanterneau 90 × 120']]),
+ R(1,'Salle de douche (chambre 03)',rect(0,457,130,617),[['Hauteur sous faux plafond','2,30 m'],['Accès','attenante à la chambre 03']]),
+ R(1,'Salle de douche (chambre 02)',rect(259,457,480,546),[['Hauteur sous faux plafond','2,30 m'],['Fenêtre sur patio','allège 92, hauteur 138']]),
+ R(1,'WC',rect(35,629,152,709),[['Hauteur sous faux plafond','2,30 m'],['Ventilation','extraction mécanique']]),
+ R(1,'Salle de douche (chambre 01)',rect(0,980,138,1140),[['Hauteur sous faux plafond','2,30 m'],['Accès','attenante à la chambre 01']]),
+ R(1,'Hall de nuit',[[142,457],[247,457],[247,604],[259,604],[259,975],[164,975],[164,617],[142,617]],[['Hauteur sous faux plafond','2,30 m'],['Baies sur patio','bandeaux à 1,86 m d’allège'],['Niveau','+2,65 m']]),
+ R(1,'Chambre 01',[[150,980],[259,980],[259,1062],[480,1062],[480,1369],[325,1463],[0,1225],[0,1152],[150,1152]],[['Surface nette','14,2 m²'],['Surface vitrée','3,0 m²'],['Hauteur sous plafond','2,50 m (2,56 sous faux plafond)'],['Fenêtres','sur patio et sur le pan coupé arrière']]),
+ R(2,'Local technique',rect(20,604,128,711),[['Contient','groupe de ventilation (VMC)'],['Hauteur','sous rampant']]),
+ R(2,'Salle de douche',rect(130,604,259,880),[['Dimensions','1,25 × 2,75 m'],['Hauteur sous faux plafond','2,00 m'],['Baie sur patio','bandeau à 1,86 m d’allège']]),
+ R(2,'Palier',[[100,888],[259,888],[259,1062],[150,1062],[150,980],[100,980]],[['Largeur','1,04 m'],['Niveau','+5,35 m']]),
+ R(2,'Chambre 04',[[150,1062],[435,1062],[435,1343],[327,1427],[20,1203],[20,980],[150,980]],[['Surface nette','13,4 m²'],['Surface vitrée','2,3 m²'],['Hauteur','1,14 m en pied de versant, 2,66 m sous faîte'],['Lumière','Velux 98 × 134 + baie arrière haute']])
+];
+const inPoly=(x,y,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+const cm=v=>(Math.round(v)/100).toFixed(2).replace('.',',')+' m';
+function openingInfo(o){
+  if(o.door) return {c:'Menuiserie intérieure',t:'Porte',r:[['Passage',Math.round(o.w)+' cm'],['Hauteur',cm(o.h)]]};
+  const host=OBJ[o.host], r=[['Largeur',cm(o.w)],['Hauteur',cm(o.h)],['Allège',o.al<2?'aucune (toute hauteur)':cm(o.al)]];
+  r.push(['Vitrage',o.split?'translucide en bas, clair en imposte':(o.frost?'translucide':'clair')]); r.push(['Châssis','bois peint en blanc']); r.push(['Performance (PEB)','Uw 1,50 · Ug 0,70 W/m²K']);
+  if(o.al>=180) r.push(['Vue','empêchée : baie en hauteur']);
+  return {c:'Baie'+(host?' · '+host.t:''),t:o.al<2?'Porte-fenêtre / châssis':'Fenêtre',r};
+}
+
+
+/* ================= LANGUE (français / russe) ================= */
+const RU={"mitoyen ou non chiffré":"общая стена или нет данных","0,12":"0,12","0,16":"0,16","0,17":"0,17","0,21":"0,21","≥ 1,40":"≥ 1,40","Synthèse": "Сводка", "Parois": "Ограждения", "Systèmes": "Системы", "Compositions": "Составы", "Couleurs = valeur U (W/m²K)": "Цвета = значение U (Вт/м²К)", "Marge sur l’exigence": "Запас до норматива", "1,3 %": "1,3 %", "Nœuds constructifs": "Узлы (мостики холода)", "option C, supplément forfaitaire": "вариант C, нормативная надбавка", "Parois et valeurs U": "Ограждения и значения U", "Toiture en pente": "Скатная кровля", "U 0,12 — 41,55 m²": "U 0,12 — 41,55 м²", "Murs isolés par l’extérieur": "Стены, утеплённые снаружи", "U 0,16 — 30,09 m²": "U 0,16 — 30,09 м²", "Sol sur terre-plein": "Пол по грунту", "U 0,17 — 67,86 m² (R 4,68)": "U 0,17 — 67,86 м² (R 4,68)", "Murs isolés par l’intérieur": "Стены, утеплённые изнутри", "U 0,21 — 237,12 m²": "U 0,21 — 237,12 м²", "Toit plat isolé": "Утеплённая плоская кровля", "27,65 m² — U non chiffré au rapport": "27,65 м² — U в отчёте не указано", "Toit plat existant": "Существующая плоская кровля", "2,66 m² — non isolé au rapport": "2,66 м² — в отчёте без утепления", "Porte d’entrée": "Входная дверь", "U 1,50 — 3,87 m²": "U 1,50 — 3,87 м²", "U 1,50 — environ 59 m² au rapport": "U 1,50 — около 59 м² по отчёту", "Baies du calcul PEB": "Проёмы в расчёте PEB", "Séjour, façade avant": "Гостиная, передний фасад", "Séjour, sur patio": "Гостиная, в патио", "Cuisine": "Кухня", "Hall, côté patio (1)": "Холл, сторона патио (1)", "Hall, côté patio (2)": "Холл, сторона патио (2)", "Chambre 04, côté patio": "Спальня 04, сторона патио", "Chambres 02 et 03": "Спальни 02 и 03", "2,10 m² chacune": "по 2,10 м²", "Salle de douche 02": "Душевая 02", "Chambre 04, arrière": "Спальня 04, сзади", "Lanterneaux": "Зенитные фонари", "2 × 1,08 m² — U 1,70": "2 × 1,08 м² — U 1,70", "Velux": "Velux", "1,31 m² — U 1,40": "1,31 м² — U 1,40", "Vitrages": "Стеклопакеты", "Uw 1,50 · Ug 0,70 · g 0,50": "Uw 1,50 · Ug 0,70 · g 0,50", "31 m² côté patio remplacés par des bandeaux au permis": "31 м² со стороны патио заменены ленточными окнами по разрешению", "Installations techniques": "Инженерные системы", "Chaudière": "Котёл", "Rendement de production": "КПД генерации", "97,42 % et 93,16 %": "97,42 % и 93,16 %", "Rendement du système": "КПД системы", "82,65 % et 84,55 %": "82,65 % и 84,55 %", "Eau chaude sanitaire": "Горячая вода", "même chaudière, rendement 87 %": "тот же котёл, КПД 87 %", "Boucle de circulation": "Циркуляционный контур", "non": "нет", "système D, sans régulation à la demande": "система D, без регулирования по потребности", "Solaire thermique": "Солнечные коллекторы", "néant": "нет", "Composition des parois": "Состав ограждений", "Mur isolé par l’intérieur": "Стена, утеплённая изнутри", "brique 30 + Multipor 18 (λ 0,043) + enduit": "кирпич 30 + Multipor 18 (λ 0,043) + штукатурка", "Mur isolé par l’extérieur": "Стена, утеплённая снаружи", "ETICS 18 (λ 0,032) + brique 30 + enduit": "ETICS 18 (λ 0,032) + кирпич 30 + штукатурка", "sarking 2 × 9 (λ 0,022) + chevrons + plâtre": "утеплитель 2 × 9 (λ 0,022) поверх стропил + гипсокартон", "Toit plat": "Плоская кровля", "étanchéité + 2 × 9 (λ 0,022) + béton 20": "гидроизоляция + 2 × 9 (λ 0,022) + бетон 20", "béton 15 + isolant 10 (λ 0,022) + chape 7 + carrelage": "бетон 15 + утеплитель 10 (λ 0,022) + стяжка 7 + плитка", "Écart": "Расхождение", "toiture et sol diffèrent des coupes d’exécution": "кровля и пол отличаются от рабочих разрезов", "1,79 + 1,79 m²": "1,79 + 1,79 м²","U du mur (PEB)": "U стены (PEB)", "0,21 W/m²K — Multipor 18 cm": "0,21 Вт/м²К — Multipor 18 см", "0,16 W/m²K — ETICS 18 cm, λ 0,032": "0,16 Вт/м²К — ETICS 18 см, λ 0,032", "U (PEB)": "U (PEB)", "0,12 W/m²K sur 41,6 m²": "0,12 Вт/м²К на 41,6 м²", "1,70 W/m²K": "1,70 Вт/м²К", "1,40 W/m²K": "1,40 Вт/м²К", "Modèle (PEB)": "Модель (PEB)", "Vaillant ecoTEC pro VCW 286/5-3 A": "Vaillant ecoTEC pro VCW 286/5-3 A", "gaz naturel, à condensation, 28 kW": "природный газ, конденсационный, 28 кВт", "Produit": "Даёт", "chauffage central + eau chaude": "центральное отопление + горячая вода", "Système (PEB)": "Система (PEB)", "D — double flux avec récupération de chaleur": "D — приточно-вытяжная с рекуперацией тепла", "0,17 W/m²K sur 67,9 m²": "0,17 Вт/м²К на 67,9 м²", "Performance (PEB)": "Показатели (PEB)", "Uw 1,50 · Ug 0,70 W/m²K": "Uw 1,50 · Ug 0,70 Вт/м²К", "Énergie · rapport PEB du 15/01/2025": "Энергия · отчёт PEB от 15.01.2025", "Performance énergétique": "Энергоэффективность", "Nature des travaux": "Вид работ", "rénovation lourde (URL)": "капитальная реконструкция (URL)", "Consommation d’énergie primaire": "Потребление первичной энергии", "148,11 kWh/m².an (maximum 150)": "148,11 кВт·ч/м² в год (максимум 150)", "Surface PEB": "Площадь PEB", "Volume protégé": "Отапливаемый объём", "Surface de déperdition": "Площадь теплопотерь", "Chauffage": "Отопление", "chaudière gaz à condensation 28 kW": "газовый конденсационный котёл 28 кВт", "système D, double flux": "система D, приточно-вытяжная", "Photovoltaïque": "Солнечные панели", "400 Wc": "400 Вт пик", "Étanchéité à l’air": "Воздухонепроницаемость", "6,00 m³/h.m² à 50 Pa": "6,00 м³/ч·м² при 50 Па", "Attention": "Внимание", "calcul antérieur aux baies réduites du permis : à mettre à jour": "расчёт сделан до уменьшения проёмов по разрешению: нужно обновить", "Énergie": "Энергия", "Programme": "Программа", "maison unifamiliale, 4 chambres": "частный дом, 4 спальни", "499,47 m³": "499,47 м³","Façade":"Фасад","Extérieur": "Снаружи", "Cour existante": "Существующий двор", "Surface": "Площадь", "Usage": "Использование", "partagé, principalement le logement": "общий, в основном для жилья", "Sol": "Покрытие", "revêtement dur + plantations (perméable)": "твёрдое покрытие + посадки (водопроницаемое)", "Niveau": "Отметка", "−0,39 m (18 cm sous le rez)": "−0,39 м (на 18 см ниже 1-го этажа)", "Recul": "Отступ", "4,49 m jusqu’à l’annexe du n° 119": "4,49 м до пристройки дома № 119", "Brise-vue en bois": "Деревянный экран", "Hauteur": "Высота", "Rôle": "Назначение", "sépare l’espace attribué au commerce": "отделяет зону магазина", "Escalier existant du n° 119": "Существующая лестница дома № 119", "Marches": "Ступени", "3, contre le bâtiment avant": "3, у переднего здания", "Statut": "Статус", "existant, hors projet": "существующая, вне проекта", "Structure": "Конструкция", "Mur mitoyen": "Общая стена с соседом", "Nature": "Материал", "maçonnerie existante": "существующая кладка", "Épaisseur relevée": "Толщина по плану", "Hauteur sous plafond rez": "Высота потолка 1-го этажа", "Structure · combles": "Конструкция · мансарда", "Pied de versant": "Низ ската (стенка мансарды)", "Hauteur intérieure": "Высота внутри", "Isolation": "Утепление", "Multipor 18 cm + enduit": "Multipor 18 см + штукатурка", "Maçonnerie": "Кладка", "existante, hydrofugée respirante": "существующая, гидрофобная паропроницаемая", "bardage bois peint blanc": "деревянная обшивка, белая", "Mitoyen rabaissé": "Пониженная общая стена", "2,00 m depuis le sol fini de la cour": "2,00 м от чистого пола двора", "Couvre-mur": "Парапетная плита", "béton": "бетон", "Longueur": "Длина", "toute la profondeur de la cour (4,16 m)": "на всю глубину двора (4,16 м)", "Façade sur cour (N-O)": "Фасад во двор (С-З)", "Façade avant": "Передний фасад", "Parement": "Облицовка", "brique rouge, rénovée": "красный кирпич, реставрация", "par l’intérieur": "изнутри", "Châssis": "Рамы", "bois peint en blanc": "дерево, белая окраска", "Seuils": "Пороги", "pierre bleue": "бельгийский голубой камень", "Corniche": "Карниз", "bois blanc existante, +6,02 m": "существующий белый деревянный, +6,02 м", "Pignon sur toit plat": "Фронтон над плоской кровлей", "brique rouge": "красный кирпич", "Baie existante": "Существующий проём", "supprimée": "заложен", "Rive et descentes": "Кромка кровли и водостоки", "métal gris clair": "светло-серый металл", "Façade du patio": "Фасад патио", "Mur sur la nouvelle cour": "Стена в новый дворик", "Finition": "Отделка", "enduit beige": "бежевая штукатурка", "par l’extérieur (ETICS, U ≈ 0,17)": "снаружи (ETICS, U ≈ 0,17)", "Baies": "Проёмы", "réduites, allège 1,86 m": "уменьшены, подоконник 1,86 м", "Distance à l’axe mitoyen": "До оси общей стены", "Façade arrière": "Задний фасад", "Pan coupé": "Скошенный угол", "translucide en partie basse, clair en imposte": "матовое внизу, прозрачное во фрамуге", "Quincaillerie": "Фурнитура", "type hôtel": "гостиничного типа", "Vue empêchée jusqu’à": "Вид закрыт до", "Châssis du rez sur la cour": "Остекление 1-го этажа во дворик", "2,39 m, sans allège": "2,39 м, без подоконника", "Accès": "Доступ", "depuis séjour, cuisine et hall": "из гостиной, кухни и холла", "Niveau +0": "Уровень +0", "Niveau +1": "Уровень +1", "Niveau +2": "Уровень +2", "Cloison vitrée du sas": "Стеклянная перегородка тамбура", "sas d’entrée derrière la porte n° 119A": "входной тамбур за дверью № 119A", "Intérieur": "Внутри", "Cloison": "Перегородка", "Type": "Тип", "nouvelle cloison légère": "новая лёгкая перегородка", "Épaisseur": "Толщина", "12 cm environ": "около 12 см", "Circulation": "Коммуникации", "Escalier tournant": "Поворотная лестница", "Position": "Расположение", "contre le mitoyen gauche": "у левой общей стены", "Dessert": "Соединяет", "−0,21 → +2,65 → +5,35 m": "−0,21 → +2,65 → +5,35 м", "Anciens escaliers": "Старые лестницы", "supprimés (cave et étage)": "убраны (в подвал и на этаж)", "tracé indicatif dans la maquette": "в макете показаны условно", "Équipement": "Оборудование", "Sanitaire / gaine technique": "Сантехника / техническая шахта", "Ventilation": "Вентиляция", "extraction mécanique (VMC)": "механическая вытяжка (VMC)", "Eau de pluie": "Дождевая вода", "citerne prévue pour les WC": "цистерна для туалетов", "Douche et lavabo": "Душ и умывальник", "extraction mécanique": "механическая вытяжка", "Hauteur sous faux plafond": "Высота до подвесного потолка", "2,30 m (2,00 m au +2)": "2,30 м (2,00 м на уровне +2)", "Machine à laver et séchoir": "Стиральная и сушильная машины", "Local": "Помещение", "buanderie sous l’escalier": "постирочная под лестницей", "citerne prévue pour la machine à laver": "цистерна для стиральной машины", "Chaudière (CH.)": "Котёл (CH.)", "niche entre buanderie et cuisine": "ниша между постирочной и кухней", "Groupe de ventilation (VMC)": "Вентиляционная установка (VMC)", "technique du niveau +2": "техническое, уровень +2", "Principe": "Принцип", "pulsion et extraction mécaniques": "механические приток и вытяжка", "Nouvelle cour (patio)": "Новый дворик (патио)", "Nouvelle cour": "Новый дворик", "revêtement sur plots, perméable": "настил на опорах, водопроницаемый", "Plantations": "Посадки", "oui, pleine terre recherchée": "да, желателен открытый грунт", "Origine": "Происхождение", "volume central démoli": "снесён центральный объём", "Mobilier indicatif": "Мебель условно", "Plan de travail et colonnes": "Столешница и шкафы-колонны", "le long du mur arrière oblique": "вдоль косой задней стены", "aménagement non figé par le permis": "планировка мебели разрешением не закреплена", "Table ronde": "Круглый стол", "Places": "Мест", "8 sur le plan": "8 по плану", "Mobilier": "Мебель", "repris du plan à titre indicatif": "с плана, для ориентира", "Toiture": "Кровля", "Petite toiture plate arrière": "Малая плоская кровля сзади", "environ 1,63 m²": "около 1,63 м²", "Forme": "Форма", "triangulaire, au-dessus de la cuisine": "треугольная, над кухней", "isolée et végétalisée": "утеплена и озеленена", "Toit plat végétalisé": "Зелёная плоская кровля", "Complexe": "Состав", "semi-intensif, substrat 15 cm": "полуинтенсивная, субстрат 15 см", "Isolant": "Утеплитель", "λ 0,022 — 18 cm": "λ 0,022 — 18 см", "bois 175 mm, OSB 22 mm, pente 2 %": "дерево 175 мм, OSB 22 мм, уклон 2 %", "Niveau fini": "Чистая отметка", "+6,02 m (acrotère +6,22)": "+6,02 м (парапет +6,22)", "inaccessible, jamais terrasse": "неэксплуатируемая, не терраса", "Lanterneau Skylux": "Зенитный фонарь Skylux", "Dimensions": "Размеры", "Surface vitrée": "Площадь остекления", "Éclaire": "Освещает", "une chambre avant du +1": "переднюю спальню уровня +1", "Toiture à versants": "Скатная кровля", "Couverture": "Покрытие", "tuiles terre cuite orange brun (récupération)": "керамическая черепица оранжево-коричневая (повторно)", "sarking : Steico Safe 40 + Joist 240 + Flex": "сверху стропил: Steico Safe 40 + Joist 240 + Flex", "Faîte": "Конёк", "+8,43 m (rehausse 21 cm)": "+8,43 м (подъём на 21 см)", "Gouttières": "Желоба", "zinc, +6,61 à +6,67 m": "цинк, от +6,61 до +6,67 м", "Finition intérieure": "Внутренняя отделка", "pare-vapeur + 2 plaques de plâtre": "пароизоляция + 2 слоя гипсокартона", "Dérogations RRU": "Отступления от RRU", "art. 4 et 6 acceptées": "ст. 4 и 6 — приняты", "Fenêtre de toit Velux": "Мансардное окно Velux", "Hauteur de vue": "Высота обзора", "Versant": "Скат", "gauche, chambre 04": "левый, спальня 04", "Sol du rez": "Пол 1-го этажа", "2 cm sur chape 8 cm": "2 см по стяжке 8 см", "λ 0,026 — 12 cm, sur dalle existante": "λ 0,026 — 12 см, по существующей плите", "Plancher du +1": "Перекрытие уровня +1", "plancher bois 25 mm": "деревянный пол 25 мм", "bois existante 175 mm": "существующие балки 175 мм", "Acoustique": "Звукоизоляция", "bande + laine 10 cm": "лента + вата 10 см", "Plancher du +2": "Перекрытие уровня +2", "État": "Состояние", "existant, remplacement à l’étude": "существующее, замена изучается", "Pièce · Niveau +0": "Помещение · Уровень +0", "Pièce · Niveau +1": "Помещение · Уровень +1", "Pièce · Niveau +2": "Помещение · Уровень +2", "Sas": "Тамбур", "Entrée": "Вход", "porte n° 119A, à gauche de la façade": "дверь № 119A, слева на фасаде", "WC": "Туалет", "Hall technique": "Технический холл", "Contient": "Содержит", "gaine technique": "техническая шахта", "Buanderie": "Постирочная", "machine à laver, séchoir": "стиральная и сушильная машины", "sous l’escalier": "под лестницей", "Hall": "Холл", "Vitrage sur cour": "Остекление во дворик", "7,8 m², toute hauteur": "7,8 м², на всю высоту", "Relie": "Соединяет", "séjour, escalier, cuisine": "гостиную, лестницу, кухню", "Séjour": "Гостиная", "Surface nette": "Чистая площадь", "Baie sur cour": "Проём во двор", "porte-fenêtre 2,43 m, 5,4 m²": "балконная дверь 2,43 м, 5,4 м²", "Cuisine · salle à manger": "Кухня · столовая", "Sous le sol": "Под полом", "citerne d’eau de pluie, ancienne cave": "цистерна дождевой воды в бывшем подвале", "Chambre 01": "Спальня 01", "Chambre 02": "Спальня 02", "Chambre 03": "Спальня 03", "Chambre 04": "Спальня 04", "Lumière": "Свет", "fenêtre avant + lanterneau 90 × 120": "переднее окно + фонарь 90 × 120", "Salle de douche (chambre 03)": "Душевая (спальня 03)", "attenante à la chambre 03": "примыкает к спальне 03", "Salle de douche (chambre 02)": "Душевая (спальня 02)", "Fenêtre sur patio": "Окно в патио", "allège 92, hauteur 138": "подоконник 92, высота 138", "Salle de douche (chambre 01)": "Душевая (спальня 01)", "attenante à la chambre 01": "примыкает к спальне 01", "Hall de nuit": "Холл спален", "Baies sur patio": "Проёмы в патио", "bandeaux à 1,86 m d’allège": "ленточные, подоконник 1,86 м", "Hauteur sous plafond": "Высота потолка", "2,50 m (2,56 sous faux plafond)": "2,50 м (2,56 до подвесного)", "Fenêtres": "Окна", "sur patio et sur le pan coupé arrière": "в патио и на заднем скошенном углу", "Local technique": "Техническое помещение", "groupe de ventilation (VMC)": "вентиляционная установка (VMC)", "sous rampant": "под скатом", "Salle de douche": "Душевая", "Baie sur patio": "Проём в патио", "bandeau à 1,86 m d’allège": "ленточный, подоконник 1,86 м", "Palier": "Площадка", "Largeur": "Ширина", "1,14 m en pied de versant, 2,66 m sous faîte": "1,14 м у низа ската, 2,66 м под коньком", "Velux 98 × 134 + baie arrière haute": "Velux 98 × 134 + высокое заднее окно", "Menuiserie intérieure": "Внутренняя столярка", "Porte": "Дверь", "Passage": "Проход", "Allège": "Подоконник", "aucune (toute hauteur)": "нет (на всю высоту)", "Vitrage": "Остекление", "translucide en bas, clair en imposte": "матовое внизу, прозрачное во фрамуге", "translucide": "матовое", "clair": "прозрачное", "Vue": "Вид", "empêchée : baie en hauteur": "закрыт: высокое окно", "Baie": "Проём", "Porte-fenêtre / châssis": "Балконная дверь / витраж", "Fenêtre": "Окно", "SDD": "Душ", "Technique": "Техника", "Toiture verte": "Зелёная кровля", "Ensemble": "Весь дом", "La maison": "Дом", "séjour, cuisine, patio": "гостиная, кухня, патио", "3 chambres, 3 SDD": "3 спальни, 3 душевые", "chambre 04, SDD": "спальня 04, душевая", "+6,61 à +6,67 m": "от +6,61 до +6,67 м", "Pièces de vie": "Жилые комнаты", "Niveau +2 · +5,35 m": "Уровень +2 · +5,35 м", "Combles": "Мансарда", "Local technique (VMC)": "Техпомещение (VMC)", "Sous faîte": "Под коньком", "Toit plat semi-intensif": "Полуинтенсивная кровля", "Fenêtre de toit": "Мансардное окно", "Niveau +1 · +2,65 m": "Уровень +1 · +2,65 м", "Étage de nuit": "Этаж спален", "Salles de douche": "Душевые", "allège 1,86 m": "подоконник 1,86 м", "Niveau +0 · −0,21 m": "Уровень +0 · −0,21 м", "Rez-de-chaussée": "Первый этаж", "Hall · WC · buanderie": "Холл · туалет · постирочная", "Cour existante partagée": "Общий существующий двор", "Permis accordé · Plans indice B · 1/50": "Разрешение выдано · Планы, редакция B · 1/50", "Etterbeek — atelier et appartement transformés en maison unifamiliale. Niveaux +0, +1, +2 et toiture.": "Эттербек — мастерская и квартира превращены в частный дом. Уровни +0, +1, +2 и кровля.", "Calée sur les plans du permis (SP.02.B, SP.03.B) et les coupes de toiture du 07/03/2026. Cliquez une pièce, un mur, une baie ou la toiture pour ses caractéristiques.": "Построено по планам разрешения (SP.02.B, SP.03.B) и разрезам кровли от 07.03.2026. Нажмите на комнату, стену, проём или кровлю — откроются характеристики.", "Cliquer une pièce ou un objet : sa fiche · Glisser : tourner · Molette ou pincer : zoomer · Clic droit ou deux doigts : déplacer": "Нажать на комнату или объект: карточка · Тянуть: вращать · Колесо или щипок: масштаб · Правая кнопка или два пальца: сдвиг", "Vue éclatée": "Разнесённый вид", "Étiquettes": "Подписи", "Axono": "Аксонометрия", "Dessus": "Сверху", "Avant": "Спереди", "Arrière": "Сзади", "Fermer ×": "Закрыть ×"};
+let LANG='fr'; try{ if(localStorage.getItem('lh119-lang')==='ru') LANG='ru'; }catch(e){}
+const MISS=new Set();
+function tr(s){
+  if(LANG!=='ru'||s==null) return s; s=String(s);
+  if(RU[s]!==undefined) return RU[s];
+  if(s.indexOf(' · ')>0) return s.split(' · ').map(tr).join(' · ');
+  const u=s.replace(/ m²/g,' м²').replace(/ mm\b/g,' мм').replace(/ cm\b/g,' см').replace(/ m\b/g,' м');
+  if(/[A-Za-zÀ-ÿ]{2,}/.test(u.replace(/Velux|Skylux|VMC|OSB/g,''))) MISS.add(s);
+  return u;
+}
+
+/* ================= ÉTIQUETTES ================= */
+const labels=[];
+function label(g,lvl,title,sub,x,y,z){
+  title=tr(title); sub=tr(sub);
+  const c=document.createElement('canvas'),k=c.getContext('2d'),F1='600 44px "DM Sans",system-ui,sans-serif',F2='400 40px "DM Sans",system-ui,sans-serif';
+  k.font=F1; const w1=k.measureText(title).width; k.font=F2; const w2=sub?k.measureText('  '+sub).width:0;
+  c.width=Math.ceil(w1+w2+64); c.height=84;
+  k.fillStyle='rgba(11,18,16,.86)'; const r=42,W=c.width,H=c.height;
+  k.beginPath();k.moveTo(r,2);k.arcTo(W-2,2,W-2,H-2,r-2);k.arcTo(W-2,H-2,2,H-2,r-2);k.arcTo(2,H-2,2,2,r-2);k.arcTo(2,2,W-2,2,r-2);k.closePath();k.fill();
+  k.strokeStyle='rgba(217,178,74,.55)';k.lineWidth=2;k.stroke();
+  k.textBaseline='middle'; k.font=F1; k.fillStyle='#ece7dc'; k.fillText(title,32,H/2+2);
+  if(sub){k.font=F2;k.fillStyle='#d9b24a';k.fillText('  '+sub,32+w1,H/2+2);}
+  const tex=new THREE.CanvasTexture(c); tex.encoding=THREE.sRGBEncoding; tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true,sizeAttenuation:false}));
+  const h=0.026*100; sp.scale.set(h*W/H,h,1); sp.position.set(x,z,-y); sp.renderOrder=20; if(lvl<0){sp.material.depthTest=true;} g.add(sp); labels.push({sp,lvl,main:!!sub});
+}
+function buildLabels(){
+  labels.forEach(l=>{l.sp.parent.remove(l.sp);l.sp.material.map.dispose();l.sp.material.dispose();}); labels.length=0;
+  const a=150;
+  label(g0,0,'Séjour','23,0 m²',330,330,a); label(g0,0,'Cuisine · salle à manger','18,9 m²',215,1300,a); label(g0,0,'Hall','',205,800,a);
+  label(g0,0,'Nouvelle cour','10,0 m²',390,790,a); label(g0,0,'WC','',70,572,a); label(g0,0,'Buanderie','',68,934,a); label(g0,0,'Sas','',80,90,a);
+  label(ctx,-1,'Cour existante','23,1 m²',240,-230,40);
+  label(g1,1,'Chambre 01','14,2 m²',300,1230,Z1+a); label(g1,1,'Chambre 02','9,5 m²',360,250,Z1+a); label(g1,1,'Chambre 03','9,1 m²',118,250,Z1+a);
+  label(g1,1,'SDD','',70,540,Z1+a); label(g1,1,'SDD','',370,505,Z1+a); label(g1,1,'SDD','',70,1065,Z1+a); label(g1,1,'WC','',95,670,Z1+a); label(g1,1,'Hall','',210,830,Z1+a);
+  label(g2,2,'Chambre 04','13,4 m²',250,1215,Z2+a); label(g2,2,'SDD','',195,790,Z2+a); label(g2,2,'Technique','',78,660,Z2+a);
+  label(g2,2,'Toiture verte','26,0 m²',240,200,665);
+}
+
+/* ================= ÉTAT, PANNEAU, COMMANDES ================= */
+const INFO={
+ 3:{lvl:'Ensemble',title:'La maison',rows:[['Niveau +0','séjour, cuisine, patio'],['Niveau +1','3 chambres, 3 SDD'],['Niveau +2','chambre 04, SDD'],['Programme','maison unifamiliale, 4 chambres'],['Faîte','+8,43 m'],['Gouttières','+6,61 à +6,67 m'],['Pièces de vie','88,1 m²']]},
+ 2:{lvl:'Niveau +2 · +5,35 m',title:'Combles',rows:[['Chambre 04','13,4 m²'],['Salle de douche','—'],['Local technique (VMC)','—'],['Sous faîte','2,66 m'],['Toit plat semi-intensif','26,0 m²'],['Fenêtre de toit','98 × 134']]},
+ 1:{lvl:'Niveau +1 · +2,65 m',title:'Étage de nuit',rows:[['Chambre 01','14,2 m²'],['Chambre 02','9,5 m²'],['Chambre 03','9,1 m²'],['Salles de douche','3'],['Baies sur patio','allège 1,86 m']]},
+ 0:{lvl:'Niveau +0 · −0,21 m',title:'Rez-de-chaussée',rows:[['Séjour','23,0 m²'],['Cuisine · salle à manger','18,9 m²'],['Nouvelle cour (patio)','10,0 m²'],['Hall · WC · buanderie','—'],['Cour existante partagée','23,1 m²']]}
+};
+const S={cut:3,exp:0,expT:0,labels:true};
+let SEL=null, hiMesh=null, hiMat=null, hiRoom=null;
+const mHi=new THREE.MeshBasicMaterial({color:0xd9b24a,transparent:true,opacity:.42,depthWrite:false});
+function clearSel(){ if(hiMesh){hiMesh.material=hiMat;hiMesh=null;} if(hiRoom){hiRoom.parent.remove(hiRoom);hiRoom.geometry.dispose();hiRoom=null;} SEL=null; }
+function setPanel(){const pn=document.querySelector('.panel'),bc=document.getElementById('pClose');pn.classList.toggle('sel',!!SEL);bc.hidden=!SEL;pebUI();const i=SEL?{lvl:SEL.c,title:SEL.t,rows:SEL.r}:INFO[S.cut];document.getElementById('pLvl').textContent=tr(i.lvl);document.getElementById('pTitle').textContent=tr(i.title);
+  const ul=document.getElementById('pList');ul.textContent='';i.rows.forEach(r=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=tr(r[0]);b.textContent=tr(r[1]);li.append(a,b);ul.append(li);});}
+function apply(){
+  g1.visible=S.cut>=1; g2.visible=S.cut>=2; gR.visible=S.cut>=3;
+  const gap=300*S.exp; g1.position.y=gap; g2.position.y=gap*2; gR.position.y=gap*3;
+  const topLvl=Math.min(S.cut,2), open=S.exp>0.5;
+  labels.forEach(l=>{ l.sp.visible=S.labels&&(l.lvl<0|| (S.cut<3&&l.lvl===topLvl) || (open&&l.lvl<=topLvl&&l.main)); });
+  dirty=true;
+}
+document.querySelectorAll('[data-cut]').forEach(b=>b.addEventListener('click',()=>{clearSel();S.cut=+b.dataset.cut;document.querySelectorAll('[data-cut]').forEach(o=>o.setAttribute('aria-pressed',o===b));setPanel();apply();}));
+const bExp=document.getElementById('bExp'),bLab=document.getElementById('bLab');
+bExp.addEventListener('click',()=>{S.expT=S.expT?0:1;bExp.setAttribute('aria-pressed',!!S.expT);dirty=true;});
+const tabsEl=document.getElementById('pTabs'), legEl=document.getElementById('pLegend');
+const LEG=[['0,12',0x2f7fb8],['0,16',0x3fa7a0],['0,17',0x57b38a],['0,21',0xc9c24a],['≥ 1,40',0xd9534f],['mitoyen ou non chiffré',0x6b7370]];
+const TH=[[mTile,0x2f7fb8],[mRender,0x3fa7a0],[mFloor0,0x57b38a],[mBrick,0xc9c24a],[mGlass,0xd9534f],[mFrost,0xd9534f],[mVelux,0xd9534f],[mExt,0x6b7370],[mGreen,0x8a918d]].map(a=>({m:a[0],c:new THREE.Color(a[1]).convertSRGBToLinear(),o:a[0].color.clone(),op:a[0].opacity}));
+let thOn=false;
+function thermal(on){ if(on===thOn) return; thOn=on; TH.forEach(t=>{t.m.color.copy(on?t.c:t.o); if(t.m.transparent) t.m.opacity=on?Math.max(t.op,.62):t.op;}); dirty=true; }
+function pebUI(){
+  const on=!!(SEL&&SEL.peb); tabsEl.hidden=legEl.hidden=!on; thermal(on); if(!on) return;
+  tabsEl.textContent=''; PEBS.forEach(p=>{const b=document.createElement('button');b.textContent=tr(p.tab);b.setAttribute('aria-pressed',p===SEL);b.addEventListener('click',()=>{SEL=p;setPanel();});tabsEl.append(b);});
+  legEl.textContent=''; const h=document.createElement('span');h.textContent=tr('Couleurs = valeur U (W/m²K)');h.className='lh';legEl.append(h);
+  LEG.forEach(l=>{const d=document.createElement('span'),i=document.createElement('i');i.style.background='#'+l[1].toString(16).padStart(6,'0');d.append(i,document.createTextNode(tr(l[0])));legEl.append(d);});
+}
+document.getElementById('bPeb').addEventListener('click',()=>{clearSel();SEL=PEBS[0];setPanel();dirty=true;});
+bLab.addEventListener('click',()=>{S.labels=!S.labels;bLab.setAttribute('aria-pressed',S.labels);apply();});
+
+/* caméra orbitale */
+const O={th:0.82,ph:1.0,r:window.innerWidth<window.innerHeight?46:30,t:new THREE.Vector3(2.4,3.0,-7.6)}; let tw=null, dirty=true;
+const VIEWS={axo:{th:0.82,ph:1.0,r:31},top:{th:0,ph:0.02,r:36},front:{th:0.25,ph:1.25,r:30},back:{th:Math.PI-0.55,ph:1.05,r:31}};
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{const v=VIEWS[b.dataset.view];
+  let d=v.th-O.th; d=Math.atan2(Math.sin(d),Math.cos(d)); tw={a:{th:O.th,ph:O.ph,r:O.r,t:O.t.clone()},b:{th:O.th+d,ph:v.ph,r:v.r,t:new THREE.Vector3(2.4,3.0+S.exp*4,-7.6)},k:0};dirty=true;}));
+function place(){const sp=Math.sin(O.ph);camera.position.set(O.t.x+O.r*sp*Math.sin(O.th),O.t.y+O.r*Math.cos(O.ph),O.t.z+O.r*sp*Math.cos(O.th));camera.lookAt(O.t);}
+const pts=new Map(); let pinch=0,mid=null;
+function pan(dx,dy){const k=O.r*0.0012,rt=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0),up=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);O.t.addScaledVector(rt,-dx*k).addScaledVector(up,dy*k);}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+let dn=null;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);dn=pts.size?null:{x:e.clientX,y:e.clientY,t:performance.now()};pts.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey});tw=null;pinch=0;mid=null;});
+canvas.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===1){ if(p.b===2||p.s) pan(dx,dy); else {O.th-=dx*0.0055;O.ph=Math.min(1.52,Math.max(0.02,O.ph-dy*0.0045));} }
+  else if(pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),m={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};
+    if(pinch){O.r=Math.min(90,Math.max(4,O.r*pinch/d));} if(mid){pan(m.x-mid.x,m.y-mid.y);} pinch=d;mid=m;}
+  dirty=true;});
+['pointerup','pointercancel'].forEach(t=>canvas.addEventListener(t,e=>{pts.delete(e.pointerId);pinch=0;mid=null;if(t==='pointerup'&&dn&&e.button===0&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<6&&performance.now()-dn.t<600)pick(e);dn=null;}));
+canvas.addEventListener('wheel',e=>{e.preventDefault();O.r=Math.min(90,Math.max(4,O.r*Math.exp(e.deltaY*0.0011)));tw=null;dirty=true;},{passive:false});
+canvas.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowLeft')O.th+=0.08;else if(k==='ArrowRight')O.th-=0.08;else if(k==='ArrowUp')O.ph=Math.max(0.02,O.ph-0.06);else if(k==='ArrowDown')O.ph=Math.min(1.52,O.ph+0.06);else if(k==='+'||k==='=')O.r=Math.max(4,O.r*0.9);else if(k==='-')O.r=Math.min(90,O.r*1.1);else return;e.preventDefault();dirty=true;});
+
+
+/* sélection au clic */
+const ray=new THREE.Raycaster(), GR=[g0,g1,g2];
+const shown=o=>{for(let p=o;p;p=p.parent) if(!p.visible) return false; return true;};
+function pick(ev){
+  const b=canvas.getBoundingClientRect(); ray.setFromCamera({x:(ev.clientX-b.left)/b.width*2-1,y:-((ev.clientY-b.top)/b.height)*2+1},camera);
+  const hits=ray.intersectObjects(root.children,true); clearSel();
+  for(const h of hits){ const m=h.object; if(!m.isMesh||!shown(m)||m===hiRoom) continue;
+    const u=m.userData; let info=null;
+    if(u.o) info=openingInfo(u.o);
+    else if(u.k&&u.k.indexOf('floor')===0){ const lvl=+u.k.slice(5), lp=root.worldToLocal(h.point.clone()), x=lp.x, y=-lp.z;
+      const rm=ROOMS.find(r=>r.lvl===lvl&&inPoly(x,y,r.poly));
+      if(rm){ info=rm.info; const sh=new THREE.Shape(rm.poly.map(p=>new THREE.Vector2(p[0],p[1]))), geo=new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI/2);
+        hiRoom=new THREE.Mesh(geo,mHi); hiRoom.position.y=[0,Z1,Z2][lvl]+2.5; hiRoom.renderOrder=5; GR[lvl].add(hiRoom); }
+      else info=SLAB[lvl]; }
+    else if(u.k&&OBJ[u.k]) info=OBJ[u.k];
+    if(!info) continue;
+    if(!hiRoom){ hiMesh=m; hiMat=m.material; const c=m.material.clone(); if(c.emissive){c.emissive.setHex(0xd9b24a);c.emissiveIntensity=.38;} m.material=c; }
+    SEL=info; break; }
+  setPanel(); dirty=true;
+}
+document.getElementById('pClose').addEventListener('click',()=>{clearSel();setPanel();dirty=true;});
+
+const STAT=[...document.querySelectorAll('.eyebrow,.hud p,.hint,.note,#bExp,#bLab,#bPeb,#pClose,[data-cut],[data-view]')].map(el=>({el,fr:el.textContent.trim()}));
+function setLang(l){ LANG=l; try{localStorage.setItem('lh119-lang',l);}catch(e){}
+  document.documentElement.lang=l; STAT.forEach(o=>{o.el.textContent=tr(o.fr);});
+  document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===l));
+  buildLabels(); setPanel(); apply(); }
+document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.lang)));
+function resize(){const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<h?46:34;camera.updateProjectionMatrix();dirty=true;}
+window.addEventListener('resize',resize); resize();
+function frame(){
+  if(tw){tw.k=Math.min(1,tw.k+0.045);const e=tw.k<.5?2*tw.k*tw.k:1-Math.pow(-2*tw.k+2,2)/2;O.th=tw.a.th+(tw.b.th-tw.a.th)*e;O.ph=tw.a.ph+(tw.b.ph-tw.a.ph)*e;O.r=tw.a.r+(tw.b.r-tw.a.r)*e;O.t.lerpVectors(tw.a.t,tw.b.t,e);if(tw.k>=1)tw=null;dirty=true;}
+  if(Math.abs(S.expT-S.exp)>0.001){S.exp+=(S.expT-S.exp)*0.14;if(Math.abs(S.expT-S.exp)<=0.001)S.exp=S.expT;apply();}
+  if(dirty){dirty=false;place();renderer.render(scene,camera);}
+  if(!window.__noLoop) requestAnimationFrame(frame);
+}
+window.__frame=frame; window.__state={S,O,apply,setPanel,pick,setLang,MISS,tr,all:()=>({OBJ:Object.assign({},PEBS,OBJ,{_x:{c:'Couleurs = valeur U (W/m²K)',t:PEBS.map(p=>p.tab).join(' · '),r:[]}}),SLAB,ROOMS,INFO,openingInfo})};
+setPanel();
+const go=()=>{setLang(LANG);frame();};
+(document.fonts&&document.fonts.ready?Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]):Promise.resolve()).then(go,go);
+})();
+</script>
+</body>
+</html>
